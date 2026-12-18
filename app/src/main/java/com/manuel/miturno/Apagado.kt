@@ -45,11 +45,13 @@ object Apagado {
         } else {
             escena(cc, r, d)
         }
+        val dentro = RectF(r.left + pluma, r.top + pluma, r.right - pluma, r.bottom - pluma)
+        // El reflejo va pegado a la foto, para que también se difumine en las orillas
+        brillo(cc, r)
 
         // 2) Bordes que se difuminan
         val mascara = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val mc = Canvas(mascara)
-        val dentro = RectF(r.left + pluma, r.top + pluma, r.right - pluma, r.bottom - pluma)
         val mp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             maskFilter = BlurMaskFilter(pluma, BlurMaskFilter.Blur.NORMAL)
@@ -62,29 +64,29 @@ object Apagado {
         c.drawBitmap(capa, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alfa })
         capa.recycle()
 
-        // 3) Cristal: reflejo arriba, burbujas y destellos
-        brillo(c, dentro, radio)
+        // 3) Cristal: burbujas y destellos encima
         burbujas(c, r)
         destellos(c, r, d)
         return salida
     }
 
-    private fun brillo(c: Canvas, r: RectF, radio: Float) {
+    /** Reflejo curvo de cristal en la parte de arriba, estilo Frutiger Aero. */
+    private fun brillo(c: Canvas, r: RectF) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         c.save()
-        c.clipPath(Path().apply { addRoundRect(r, radio, radio, Path.Direction.CW) })
-        p.shader = LinearGradient(0f, r.top, 0f, r.top + r.height() * 0.45f,
-            Color.argb(105, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
+        c.clipRect(r)
+        p.shader = LinearGradient(0f, r.top, 0f, r.top + r.height() * 0.48f,
+            Color.argb(100, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
         c.drawOval(RectF(r.left - r.width() * 0.25f, r.top - r.height() * 0.55f,
-            r.right + r.width() * 0.25f, r.top + r.height() * 0.4f), p)
+            r.right + r.width() * 0.25f, r.top + r.height() * 0.44f), p)
         c.restore()
     }
 
     private fun burbujas(c: Canvas, r: RectF) {
         // x, y y tamaño de cada burbuja, en proporción al cuadro
         val lista = arrayOf(
-            floatArrayOf(0.90f, 0.16f, 0.075f), floatArrayOf(0.80f, 0.30f, 0.038f), floatArrayOf(0.94f, 0.42f, 0.026f),
-            floatArrayOf(0.09f, 0.80f, 0.065f), floatArrayOf(0.19f, 0.92f, 0.032f), floatArrayOf(0.05f, 0.63f, 0.022f)
+            floatArrayOf(0.92f, 0.14f, 0.07f), floatArrayOf(0.975f, 0.34f, 0.03f), floatArrayOf(0.84f, 0.05f, 0.025f),
+            floatArrayOf(0.07f, 0.82f, 0.065f), floatArrayOf(0.17f, 0.94f, 0.03f), floatArrayOf(0.03f, 0.62f, 0.022f)
         )
         val m = min(r.width(), r.height())
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
