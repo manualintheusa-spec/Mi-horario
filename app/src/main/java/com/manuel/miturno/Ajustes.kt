@@ -24,7 +24,12 @@ data class Ajustes(
     var horasDias: Boolean = true,
     var iconos: Boolean = true,
     var porcentaje: Boolean = true,
-    var fondoVista: Int = 0xFF2F4A33.toInt()
+    var fondoVista: Int = 0xFF2F4A33.toInt(),
+    var encendido: Boolean = true,
+    var auto: Boolean = true,     // buscar horario nuevo en internet
+    var url: String = Internet.URL_DEFECTO,
+    var nombreHoja: String = "Manuel",
+    var fotoAlfa: Int = 92        // % de la foto cuando el widget está apagado
 ) {
     fun guardar(ctx: Context) {
         Datos.prefs(ctx).edit()
@@ -35,6 +40,9 @@ data class Ajustes(
             .putBoolean("h24", h24).putBoolean("lunes", lunes).putBoolean("horasDias", horasDias)
             .putBoolean("iconos", iconos).putBoolean("porcentaje", porcentaje)
             .putInt("fondoVista", fondoVista)
+            .putBoolean("encendido", encendido).putBoolean("auto", auto)
+            .putString("url", url).putString("nombreHoja", nombreHoja)
+            .putInt("fotoAlfa", fotoAlfa)
             .apply()
     }
 
@@ -81,7 +89,12 @@ data class Ajustes(
                 horasDias = p.getBoolean("horasDias", d.horasDias),
                 iconos = p.getBoolean("iconos", d.iconos),
                 porcentaje = p.getBoolean("porcentaje", d.porcentaje),
-                fondoVista = p.getInt("fondoVista", d.fondoVista)
+                fondoVista = p.getInt("fondoVista", d.fondoVista),
+                encendido = p.getBoolean("encendido", d.encendido),
+                auto = p.getBoolean("auto", d.auto),
+                url = p.getString("url", d.url) ?: d.url,
+                nombreHoja = p.getString("nombreHoja", d.nombreHoja) ?: d.nombreHoja,
+                fotoAlfa = p.getInt("fotoAlfa", d.fotoAlfa)
             )
         }
     }

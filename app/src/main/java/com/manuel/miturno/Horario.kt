@@ -17,76 +17,143 @@ object Horario {
     val LET = listOf("D", "L", "M", "Mi", "J", "V", "S")
     val NOM = listOf("Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado")
 
+    /** Orden de las 7 casillas del formato corto: de lunes a domingo. */
+    val ORDEN_CORTO = intArrayOf(1, 2, 3, 4, 5, 6, 0)
+
     val EJEMPLO = listOf(
         "# Horario de ejemplo",
-        "CIERRE 21:00",
-        "L TU 10:00-17:30",
-        "L Ana 9:00-15:00",
-        "L Luis 11:00-18:00",
-        "X TU 17:00-22:00",
-        "X Ana 15:00-21:00",
-        "X Carlos 16:00-22:00",
-        "X Rosa 18:00-22:00",
-        "X Luis 12:00-17:30",
-        "J TU 11:00-14:30",
-        "J Beto 10:00-15:00",
-        "J Rosa 11:00-16:00",
-        "V TU 15:00-22:00",
-        "V Carlos 16:00-22:00",
-        "V Ana 11:00-17:00",
-        "S TU 12:00-18:00",
-        "S Luis 12:00-20:00",
-        "S Beto 14:00-22:00"
+        "# Una línea por persona, de lunes a domingo. Un guion (-) es día libre.",
+        "CIERRE 21",
+        "TU 10-17:30 - 17-22 11-14:30 15-22 12-18 -",
+        "Ana 9-15 - 15-21 - 11-17 - -",
+        "Luis 11-18 - 12-17:30 - - 12-20 -",
+        "Carlos - - 16-22 - 16-22 - -",
+        "Rosa - - 18-22 11-16 - - -",
+        "Beto - - - 10-15 - 14-22 -"
     ).joinToString("\n")
 
-    private val reHora = Regex("^(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?$", RegexOption.IGNORE_CASE)
+    private val reHora = Regex("^(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a|p)?$", RegexOption.IGNORE_CASE)
     private val reTu = Regex("^t[uú]$", RegexOption.IGNORE_CASE)
+    private val libres = setOf("-", "–", "—", "off", "roff", "x", "libre", "prep", "bake", "pizzas", "prep/lines", "lines")
 
     fun hm(t: String): Int? {
         val m = reHora.find(t.trim()) ?: return null
         var h = m.groupValues[1].toInt()
         val mi = m.groupValues[2].ifEmpty { "0" }.toInt()
         val ap = m.groupValues[3].lowercase()
-        if (ap == "pm" && h < 12) h += 12
-        if (ap == "am" && h == 12) h = 0
+        if (ap.startsWith("p") && h < 12) h += 12
+        if (ap.startsWith("a") && h == 12) h = 0
         if (h > 24 || mi > 59) return null
         return h * 60 + mi
     }
 
+    /** Lee "17-22" o "8:30-15". Devuelve entrada y salida en minutos, o null si no se entiende. */
+    private fun rango(tok: String): Pair<Int, Int>? {
+        val partes = tok.replace('–', '-').split("-")
+        if (partes.size != 2) return null
+        val s = hm(partes[0]) ?: return null
+        var e = hm(partes[1]) ?: return null
+        if (e <= s) e += 1440
+        return Pair(s, e)
+    }
+
+    private fun esLibre(tok: String) = tok.lowercase() in libres
+    private fun esCasilla(tok: String) = esLibre(tok) || rango(tok) != null
+
+    /**
+     * Lee el horario. Acepta dos formatos:
+     * corto: "Ana 8-15 8-15 - - 17-22 - -" (nombre y 7 casillas de lunes a domingo)
+     * largo: "L Ana 8:00-15:00" (día, nombre y horas)
+     */
     fun parse(texto: String): Resultado {
         val semana = List(7) { Dia() }
         val errores = mutableListOf<Int>()
         var cierreGeneral = 21 * 60
-        texto.split("\n").forEachIndexed { n, raw ->
+        val cierreDia = IntArray(7) { -1 }
+        texto.replace("\r", "").split("\n").forEachIndexed { n, raw ->
             val linea = raw.trim()
-            if (linea.isEmpty() || linea.startsWith("#")) return@forEachIndexed
+            if (linea.isEmpty() || linea.startsWith("#") || linea.startsWith("```")) return@forEachIndexed
             val t = linea.split(Regex("\\s+"))
-            var c = t[0].uppercase()
-            if (c == "MI") c = "X"
-            if (c == "CIERRE") {
-                val v = hm(t.getOrElse(1) { "" })
-                if (v == null) errores.add(n + 1) else cierreGeneral = v
+            val c0 = t[0].uppercase()
+
+            // Cierre: "CIERRE 21" o "CIERRE 21 21 21 21 22 22 21"
+            if (c0 == "CIERRE") {
+                when (t.size) {
+                    2 -> {
+                        val v = hm(t[1])
+                        if (v == null) errores.add(n + 1) else cierreGeneral = v
+                    }
+                    8 -> for (k in 0..6) {
+                        if (esLibre(t[k + 1])) continue
+                        val v = hm(t[k + 1])
+                        if (v == null) {
+                            errores.add(n + 1)
+                            break
+                        }
+                        cierreDia[ORDEN_CORTO[k]] = v
+                    }
+                    else -> errores.add(n + 1)
+                }
                 return@forEachIndexed
             }
+
+            // Formato corto: nombre y 7 casillas
+            if (t.size >= 8 && t.takeLast(7).all { esCasilla(it) }) {
+                val nombre = t.subList(0, t.size - 7).joinToString(" ")
+                val casillas = t.takeLast(7)
+                for (k in 0..6) {
+                    if (esLibre(casillas[k])) continue
+                    val r = rango(casillas[k]) ?: continue
+                    agrega(semana[ORDEN_CORTO[k]], nombre, r.first, r.second)
+                }
+                return@forEachIndexed
+            }
+
+            // Formato largo: "L Ana 16:00-21:00"
+            var c = c0
+            if (c == "MI") c = "X"
             val i = COD.indexOf(c)
-            if (i < 0 || t.size < 3) { errores.add(n + 1); return@forEachIndexed }
+            if (i < 0 || t.size < 3) {
+                errores.add(n + 1)
+                return@forEachIndexed
+            }
             if (t[1].uppercase() == "CIERRE") {
                 val v = hm(t[2])
-                if (v == null) errores.add(n + 1) else semana[i].cierre = v
+                if (v == null) errores.add(n + 1) else cierreDia[i] = v
                 return@forEachIndexed
             }
-            val r = t.last().split("-")
-            val s = hm(r.getOrElse(0) { "" })
-            var e = hm(r.getOrElse(1) { "" })
-            if (s == null || e == null) { errores.add(n + 1); return@forEachIndexed }
-            if (e <= s) e += 1440
-            val nombre = t.subList(1, t.size - 1).joinToString(" ")
-            if (reTu.matches(nombre)) semana[i].yo = Turno("TÚ", s, e)
-            else semana[i].gente.add(Turno(nombre, s, e))
+            val r = rango(t.last())
+            if (r == null) {
+                errores.add(n + 1)
+                return@forEachIndexed
+            }
+            agrega(semana[i], t.subList(1, t.size - 1).joinToString(" "), r.first, r.second)
         }
-        semana.forEach { if (it.cierre < 0) it.cierre = cierreGeneral }
+        for (k in 0..6) semana[k].cierre = if (cierreDia[k] >= 0) cierreDia[k] else cierreGeneral
         return Resultado(semana, errores)
     }
+
+    private fun agrega(dia: Dia, nombre: String, s: Int, e: Int) {
+        val limpio = nombre.replace(".", "").trim()
+        if (reTu.matches(limpio)) dia.yo = Turno("TÚ", s, e) else dia.gente.add(Turno(limpio, s, e))
+    }
+
+    /** Saca el horario de un texto copiado: si viene dentro de un bloque ``` usa solo lo de adentro. */
+    fun extraer(copiado: String): String {
+        val s = copiado.replace("\r", "")
+        val a = s.indexOf("```")
+        if (a < 0) return s.trim()
+        val salto = s.indexOf('\n', a)
+        val inicio = if (salto < 0) a + 3 else salto + 1
+        val b = s.indexOf("```", inicio)
+        return (if (b >= 0) s.substring(inicio, b) else s.substring(inicio)).trim()
+    }
+
+    /** Todos los compañeros del horario, sin repetir, en orden alfabético. */
+    fun nombres(semana: List<Dia>): List<String> =
+        semana.flatMap { d -> d.gente.map { it.nombre } }
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
 
     fun fmt(m0: Int, h24: Boolean = false): String {
         val m = ((m0 % 1440) + 1440) % 1440
@@ -133,4 +200,13 @@ object Datos {
     fun texto(ctx: Context): String = prefs(ctx).getString("texto", null) ?: Horario.EJEMPLO
     fun esEjemplo(ctx: Context): Boolean = prefs(ctx).getString("texto", null) == null
     fun semana(ctx: Context): List<Dia> = Horario.parse(texto(ctx)).semana
+
+    /** Guarda un horario nuevo. fuente: "manual" o "internet". */
+    fun guardarTexto(ctx: Context, texto: String, fuente: String) {
+        prefs(ctx).edit()
+            .putString("texto", texto)
+            .putString("fuente", fuente)
+            .putLong("actualizado", System.currentTimeMillis())
+            .apply()
+    }
 }
