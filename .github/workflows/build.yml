@@ -25,6 +25,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Probar la app en un Android simulado
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Armar el APK
         run: gradle assembleDebug --no-daemon --stacktrace
 

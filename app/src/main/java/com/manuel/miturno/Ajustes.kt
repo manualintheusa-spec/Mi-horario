@@ -71,30 +71,37 @@ data class Ajustes(
     companion object {
         fun cargar(ctx: Context): Ajustes {
             val p = Datos.prefs(ctx)
+            val m = p.all
+            // Lee cada valor solo si es del tipo correcto: un dato viejo de otro tipo ya no tumba la app
+            fun i(k: String, def: Int) = (m[k] as? Int) ?: def
+            fun b(k: String, def: Boolean) = (m[k] as? Boolean) ?: def
+            fun s(k: String, def: String) = (m[k] as? String) ?: def
+            // La versión anterior guardaba ahí un texto por error; se borra para que no estorbe
+            if (m["fuente"] is String) p.edit().remove("fuente").apply()
             val d = Ajustes()
             return Ajustes(
-                tinte = p.getInt("tinte", d.tinte),
-                opacidad = p.getInt("opacidad", d.opacidad),
-                radio = p.getInt("radio", d.radio),
-                letras = p.getInt("letras", if (p.getBoolean("oscuro", false)) 2 else d.letras),
-                fuente = p.getInt("fuente", d.fuente),
-                escala = p.getInt("escala", d.escala),
-                colorTu = p.getInt("colorTu", d.colorTu),
-                colorFalta = p.getInt("colorFalta", d.colorFalta),
-                verdeMenos = p.getInt("verdeMenos", d.verdeMenos),
-                rojoMas = p.getInt("rojoMas", d.rojoMas),
-                antes = p.getInt("antes", d.antes),
-                h24 = p.getBoolean("h24", d.h24),
-                lunes = p.getBoolean("lunes", d.lunes),
-                horasDias = p.getBoolean("horasDias", d.horasDias),
-                iconos = p.getBoolean("iconos", d.iconos),
-                porcentaje = p.getBoolean("porcentaje", d.porcentaje),
-                fondoVista = p.getInt("fondoVista", d.fondoVista),
-                encendido = p.getBoolean("encendido", d.encendido),
-                auto = p.getBoolean("auto", d.auto),
-                url = p.getString("url", d.url) ?: d.url,
-                nombreHoja = p.getString("nombreHoja", d.nombreHoja) ?: d.nombreHoja,
-                fotoAlfa = p.getInt("fotoAlfa", d.fotoAlfa)
+                tinte = i("tinte", d.tinte),
+                opacidad = i("opacidad", d.opacidad),
+                radio = i("radio", d.radio),
+                letras = i("letras", if (b("oscuro", false)) 2 else d.letras),
+                fuente = i("fuente", d.fuente),
+                escala = i("escala", d.escala),
+                colorTu = i("colorTu", d.colorTu),
+                colorFalta = i("colorFalta", d.colorFalta),
+                verdeMenos = i("verdeMenos", d.verdeMenos),
+                rojoMas = i("rojoMas", d.rojoMas),
+                antes = i("antes", d.antes),
+                h24 = b("h24", d.h24),
+                lunes = b("lunes", d.lunes),
+                horasDias = b("horasDias", d.horasDias),
+                iconos = b("iconos", d.iconos),
+                porcentaje = b("porcentaje", d.porcentaje),
+                fondoVista = i("fondoVista", d.fondoVista),
+                encendido = b("encendido", d.encendido),
+                auto = b("auto", d.auto),
+                url = s("url", d.url),
+                nombreHoja = s("nombreHoja", d.nombreHoja),
+                fotoAlfa = i("fotoAlfa", d.fotoAlfa)
             )
         }
     }

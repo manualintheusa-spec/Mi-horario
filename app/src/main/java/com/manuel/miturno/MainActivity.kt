@@ -116,11 +116,12 @@ class MainActivity : Activity() {
 
     // ---------- Pantalla ----------
 
+    /** true cuando la pantalla se armó bien; si algo falla, se enseña el error en vez de cerrarse. */
+    private var listo = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         px = resources.displayMetrics.density
-        aj = Ajustes.cargar(this)
-        per = Personal.cargar(this)
 
         @Suppress("DEPRECATION")
         run {
@@ -129,6 +130,64 @@ class MainActivity : Activity() {
             window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         }
 
+        try {
+            construir()
+            listo = true
+        } catch (e: Throwable) {
+            pantallaError(e)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!listo) return
+        try {
+            muestra()
+            pintarEstado()
+        } catch (e: Throwable) {
+            pantallaError(e)
+            return
+        }
+        if (aj.encendido && aj.auto && Internet.toca(this, 10 * 60 * 1000L)) buscarHorario(false)
+    }
+
+    /** Si algo falla, enseña el error con un botón para copiarlo, en vez de que la app se cierre. */
+    private fun pantallaError(e: Throwable) {
+        listo = false
+        Errores.guardar(this, e)
+        val detalle = android.util.Log.getStackTraceString(e)
+        val caja = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(32), dp(18), dp(32))
+        }
+        caja.addView(txt("Mi turno tuvo un error", 24f, bold = true))
+        caja.addView(txt("Toca «Copiar error» y mándaselo a Claude para que lo arregle.", 15f, GRIS), lp(6))
+        val copiar = boton("Copiar error", true)
+        copiar.setOnClickListener { copiarTexto("Error de Mi turno", detalle, "Error copiado") }
+        caja.addView(copiar, LinearLayout.LayoutParams(MATCH, dp(48)).apply { topMargin = dp(18) })
+        val reintentar = boton("Reintentar", false)
+        reintentar.setOnClickListener { recreate() }
+        caja.addView(reintentar, LinearLayout.LayoutParams(MATCH, dp(48)).apply { topMargin = dp(8) })
+        caja.addView(txt(detalle, 11f, GRIS).apply {
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+        }, lp(18))
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(FONDO)
+            addView(caja)
+        })
+    }
+
+    private fun copiarTexto(titulo: String, texto: String, aviso: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText(titulo, texto))
+        Toast.makeText(this, aviso, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun construir() {
+        aj = Ajustes.cargar(this)
+        per = Personal.cargar(this)
+
         col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(22), dp(16), dp(40))
@@ -136,6 +195,7 @@ class MainActivity : Activity() {
         col.addView(txt("Mi turno", 30f, bold = true), lp())
         col.addView(txt("Tu horario y con quién trabajas, en tu pantalla de inicio.", 15f, GRIS), lp(2))
 
+        seccionErrorAnterior()
         seccionEncendido()
         seccionVista()
         seccionHorario()
@@ -156,15 +216,24 @@ class MainActivity : Activity() {
         })
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (!::vista.isInitialized) return
-        muestra()
-        pintarEstado()
-        if (aj.encendido && aj.auto && Internet.toca(this, 10 * 60 * 1000L)) buscarHorario(false)
-    }
-
     // ---------- Secciones ----------
+
+    /** Si la app se cerró por un error la vez pasada, lo enseña para poder copiarlo. */
+    private fun seccionErrorAnterior() {
+        val error = Errores.leer(this) ?: return
+        val t = tarjeta("La app se cerró por un error", "Cópialo y mándaselo a Claude para que lo arregle.")
+        val fila = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val copiar = boton("Copiar error", true)
+        val ocultar = boton("Ocultar", false)
+        fila.addView(copiar, LinearLayout.LayoutParams(0, dp(46), 1.3f))
+        fila.addView(ocultar, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
+        t.addView(fila, lp(10))
+        copiar.setOnClickListener { copiarTexto("Error de Mi turno", error, "Error copiado") }
+        ocultar.setOnClickListener {
+            Errores.borrar(this)
+            t.visibility = View.GONE
+        }
+    }
 
     private fun seccionEncendido() {
         val t = tarjeta("Widget")
@@ -410,11 +479,7 @@ class MainActivity : Activity() {
         fila.addView(copiar, LinearLayout.LayoutParams(0, dp(46), 1.3f))
         fila.addView(verTodo, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(8) })
         t.addView(fila, lp(8))
-        copiar.setOnClickListener {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Prompt del horario", Prompt.texto(aj.nombreHoja)))
-            Toast.makeText(this, "Prompt copiado", Toast.LENGTH_SHORT).show()
-        }
+        copiar.setOnClickListener { copiarTexto("Prompt del horario", Prompt.texto(aj.nombreHoja), "Prompt copiado") }
         var abierto = false
         verTodo.setOnClickListener {
             abierto = !abierto
@@ -473,10 +538,14 @@ class MainActivity : Activity() {
         Thread {
             val r = Internet.descargar(app)
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (r.cambio) horarioCambio()
-                if (mostrar || r.cambio) aviso(r.mensaje, r.error)
-                pintarEstado()
+                if (isFinishing || isDestroyed || !listo) return@runOnUiThread
+                try {
+                    if (r.cambio) horarioCambio()
+                    if (mostrar || r.cambio) aviso(r.mensaje, r.error)
+                    pintarEstado()
+                } catch (e: Throwable) {
+                    pantallaError(e)
+                }
             }
         }.start()
     }
@@ -495,15 +564,14 @@ class MainActivity : Activity() {
     }
 
     private fun pintarEstado() {
-        val p = Datos.prefs(this)
-        val cuando = p.getLong("actualizado", 0L)
+        val cuando = Datos.numero(this, "actualizado")
         val cuandoTxt = if (cuando > 0L) " " + hace(cuando) else ""
         estadoHorario.text = when {
             Datos.esEjemplo(this) -> "Ahorita tienes un horario de ejemplo."
-            p.getString("fuente", "manual") == "internet" -> "Bajado de internet$cuandoTxt."
+            Datos.origen(this) == "internet" -> "Bajado de internet$cuandoTxt."
             else -> "Pegado a mano$cuandoTxt."
         }
-        val rev = p.getLong("ultimaRevision", 0L)
+        val rev = Datos.numero(this, "ultimaRevision")
         estadoInternet.text = if (rev == 0L) "Todavía no ha revisado." else "Última revisión " + hace(rev) + "."
     }
 
@@ -864,7 +932,7 @@ class MainActivity : Activity() {
         Thread {
             val ok = Foto.guardarDesde(app, uri)
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (isFinishing || isDestroyed || !listo) return@runOnUiThread
                 if (ok) {
                     cambio()
                     Toast.makeText(this, "Foto lista", Toast.LENGTH_SHORT).show()

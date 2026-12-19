@@ -68,6 +68,14 @@ class MiTurnoWidget : AppWidgetProvider() {
         }
 
         fun actualizarTodo(ctx: Context) {
+            try {
+                actualizarSinCuidar(ctx)
+            } catch (e: Throwable) {
+                Errores.guardar(ctx, e)
+            }
+        }
+
+        private fun actualizarSinCuidar(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, MiTurnoWidget::class.java))
             if (ids.isEmpty()) {

@@ -19,7 +19,7 @@ object Internet {
     const val CADA = 3 * 60 * 60 * 1000L
 
     fun toca(ctx: Context, cada: Long): Boolean =
-        System.currentTimeMillis() - Datos.prefs(ctx).getLong("ultimaRevision", 0L) > cada
+        System.currentTimeMillis() - Datos.numero(ctx, "ultimaRevision") > cada
 
     /** Bloquea mientras descarga: llámalo fuera del hilo principal. */
     fun descargar(ctx: Context): Descarga {
@@ -42,7 +42,7 @@ object Internet {
                     .replace("\r", "").trim()
                 val r = Horario.parse(texto)
                 when {
-                    texto == p.getString("remoto", null) ->
+                    texto == p.all["remoto"] as? String ->
                         Descarga(false, false, "Ya tienes el horario más nuevo.")
                     r.errores.isNotEmpty() || r.semana.none { it.yo != null } ->
                         Descarga(false, true, "El horario de internet tiene un error; no lo cambié.")

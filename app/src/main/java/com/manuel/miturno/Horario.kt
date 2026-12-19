@@ -197,15 +197,20 @@ object Datos {
     const val PREFS = "miturno"
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    fun texto(ctx: Context): String = prefs(ctx).getString("texto", null) ?: Horario.EJEMPLO
-    fun esEjemplo(ctx: Context): Boolean = prefs(ctx).getString("texto", null) == null
+    private fun leerTexto(ctx: Context, k: String): String? = prefs(ctx).all[k] as? String
+    fun texto(ctx: Context): String = leerTexto(ctx, "texto") ?: Horario.EJEMPLO
+    fun esEjemplo(ctx: Context): Boolean = leerTexto(ctx, "texto") == null
     fun semana(ctx: Context): List<Dia> = Horario.parse(texto(ctx)).semana
 
-    /** Guarda un horario nuevo. fuente: "manual" o "internet". */
-    fun guardarTexto(ctx: Context, texto: String, fuente: String) {
+    /** De dónde salió el horario: "manual" o "internet". */
+    fun origen(ctx: Context): String = leerTexto(ctx, "origen") ?: "manual"
+    fun numero(ctx: Context, k: String): Long = prefs(ctx).all[k] as? Long ?: 0L
+
+    /** Guarda un horario nuevo. origen: "manual" o "internet". */
+    fun guardarTexto(ctx: Context, texto: String, origen: String) {
         prefs(ctx).edit()
             .putString("texto", texto)
-            .putString("fuente", fuente)
+            .putString("origen", origen)
             .putLong("actualizado", System.currentTimeMillis())
             .apply()
     }

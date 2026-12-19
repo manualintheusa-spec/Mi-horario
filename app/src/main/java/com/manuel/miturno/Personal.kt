@@ -177,7 +177,7 @@ class Personal(
         )
 
         fun cargar(ctx: Context): Personal {
-            val s = Datos.prefs(ctx).getString("personal", null) ?: return Personal(insignias = inicial())
+            val s = Datos.prefs(ctx).all["personal"] as? String ?: return Personal(insignias = inicial())
             return try {
                 val o = JSONObject(s)
                 val p = Personal()
